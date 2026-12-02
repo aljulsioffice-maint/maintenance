@@ -240,6 +240,7 @@
   .box { border-radius: 14px; padding: 11px 13px; margin-top: 12px; font-size: 15px; }
   .box.rej { background: var(--danger-soft); color: var(--danger); }
   .box.live { background: var(--ok-soft); color: var(--ok); }
+  #err.gbig { font-size: 22px; font-weight: 800; padding: 16px; text-align: center; line-height: 1.6; }
   .box.live.way { background: var(--warn-soft); color: var(--warn); }
   .box.ask { background: #efe9fb; color: #3b2a73; }
   @media (prefers-color-scheme: dark) { .box.ask { background: #2a2145; color: #cdbcff; } .gdisp { background: #14304f !important; color: #e8eef6 !important; } .keypad button { background: var(--card) !important; color: var(--text) !important; border-color: var(--line) !important; } }
@@ -660,7 +661,8 @@
       $('gapt').value = v; $('gaptv').textContent = v || '—'; updDoor(); gFlow();
     });
     run('guardInfo', GUARD).then(r => {
-      if (r && r.ok) { $('guardH').textContent = 'حارس عمارة ' + r.building; $('gAptList').innerHTML = (r.apartments || []).map(a => { const q = String(a).replace(/[^0-9A-Za-z\-]/g, ''); return `<button type="button" class="chip" data-a="${q}" onclick="pickGApt('${q}')">${q}</button>`; }).join(''); if (!(r.apartments || []).length) $('keypad').classList.remove('hidden'); }
+      if (r && r.ok && r.recent && r.recent.length && $('gRecent')) { const box = document.createElement('div'); box.id = 'gStat'; box.style.cssText = 'margin:8px 0;font-size:18px;line-height:1.9'; box.innerHTML = r.recent.map(x => `<span style="display:inline-block;margin:2px 6px">${x.st} ${x.icon} ${x.apt ? '🚪' + String(x.apt).replace(/[<>&"]/g, '') : '🏢'} <small>${String(x.d).replace(/[<>&"]/g, '')}</small></span>`).join(''); const old = $('gStat'); if (old) old.remove(); $('gRecent').parentNode.insertBefore(box, $('gRecent')); }
+      if (r && r.ok) { $('guardH').textContent = 'حارس عمارة ' + r.building; $('gAptList').innerHTML = (r.apartments || []).map(a => { const q = String(a).replace(/[^0-9A-Za-zء-ي\-]/g, ''); return `<button type="button" class="chip" data-a="${q}" onclick="pickGApt('${q}')">${q}</button>`; }).join(''); if (!(r.apartments || []).length) $('keypad').classList.remove('hidden'); }
       else { $('formView').innerHTML = '<div class="card"><h2>⚠️</h2>' + ((r && r.msg) || 'الرابط غير صالح') + '</div>'; }
     }).catch(() => { $('guardH').innerHTML = '⚠️ تعذّر الاتصال — تأكد من الإنترنت <button type="button" class="chip" onclick="location.reload()">🔄 أعد المحاولة</button>'; });
   } else refreshSteps();
@@ -983,7 +985,7 @@
       const ap = $('gapt').value, er = photos.some(x => x.error) || !!(video && video.error);
       if (gKind === 'water' || gKind === 'sewage') return true;
       if (gKind === 'maint') return (gScope === 'bld' || (gScope === 'apt' && !!ap)) && !!(photos.length || video) && !er;
-      if (gKind === 'paint') return !!ap && !er;
+      if (gKind === 'paint') return !!ap;   // الصورة الفاشلة لا توقف البوية
     } catch (e) {}
     return false;
   }
@@ -1022,12 +1024,12 @@
   async function compress(file) {
     const url = URL.createObjectURL(file);
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const s = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const s = Math.min(1, (GUARD ? 1024 : 1280) / Math.max(img.naturalWidth, img.naturalHeight));   // الحارس: أخف للجوالات الرخيصة
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    return c.toDataURL('image/jpeg', 0.7).split(',')[1];
+    return c.toDataURL('image/jpeg', GUARD ? 0.6 : 0.7).split(',')[1];
   }
   function blobToB64(blob) {
     return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
@@ -1035,7 +1037,9 @@
 
   // ---------- الإرسال ----------
   let _errT = null;
-  function showErr(m, ns) { const e = $('err'); e.textContent = m; e.style.display = m ? 'block' : 'none'; clearTimeout(_errT); if (m && !GUARD && !ns) window.scrollTo({ top: 0, behavior: 'smooth' }); if (m && GUARD) { try { navigator.vibrate && navigator.vibrate(120); } catch (x) {} _errT = setTimeout(() => { e.style.display = 'none'; }, 7000); } }   // الحارس: الخطأ يظهر فوق زر الإرسال (حيث ينظر) بدل أعلى الصفحة
+  // لا إنترنت ≠ خطأ: رسالة مختلفة لكل حالة
+  function netMsg() { return navigator.onLine === false ? '📶 ما فيه إنترنت — طلبك محفوظ، أرسله لما يرجع النت' : '⚠️ صار خطأ مؤقت — اضغط إرسال مرة ثانية'; }
+  function showErr(m, ns) { const e = $('err'); e.textContent = m; e.style.display = m ? 'block' : 'none'; clearTimeout(_errT); if (m && !GUARD && !ns) window.scrollTo({ top: 0, behavior: 'smooth' }); if (m && GUARD) { try { navigator.vibrate && navigator.vibrate(120); } catch (x) {} e.classList.add('gbig'); } }   // الحارس: الخطأ كبير ويبقى ظاهراً حتى يصحّحه   // الحارس: الخطأ يظهر فوق زر الإرسال (حيث ينظر) بدل أعلى الصفحة
   // خطأ على حقل بعينه: يلوّنه ويمرّر إليه
   function bad(field, msg) {
     showErr('');
@@ -1131,6 +1135,8 @@
       if (!gKind) { nudgeKinds(true); return showErr('اختر: وايت ماء أو وايت صرف أو صيانة أو بوية'); }
       if (gKind === 'paint' && !$('gapt').value.trim()) { $('gAptList').classList.add('shake'); setTimeout(() => $('gAptList').classList.remove('shake'), 2000); return showErr('اختر رقم الشقة المطلوب صبغها'); }
       if (photos.some(p => p.uploading) || (video && video.uploading)) return showErr('⏳ انتظر… لين يخضر ✓');
+      // الوايت/البوية: الصورة الفاشلة لا توقف الطلب — يُرسل بدونها
+      if (gKind !== 'maint' && (photos.some(p => p.error) || (video && video.error))) { photos = photos.filter(p => !p.error); if (video && video.error) video = null; drawThumbs(); }
       if (photos.some(p => p.error) || (video && video.error)) return showErr('🔴 اضغط 🔄 على المرفق الأحمر');
       if (gKind === 'maint' && !gScope) { nudgeScope(); return showErr('اختر: كل العمارة أو شقة محددة'); }
       if (gScope === 'apt' && !gapt) return showErr('اختر رقم الشقة أو اضغط «المبنى بالكامل»');
@@ -1184,14 +1190,14 @@
     try { res = await call(); }
     catch (e) {
       if (GUARD && gQItem) { gqAdd(gQItem); res = { ok: true, id: 0, token: '', queued: true }; }   // انقطاع شبكة: يُحفظ بالجوال ويُرسل تلقائياً
-      else return endSend('تعذر الإرسال، تأكد من الإنترنت وحاول مرة ثانية');
+      else return endSend(netMsg());
     }
     if (res && res.dup) {   // بلاغ مفتوح لنفس الشقة/النوع
       if (GUARD) { dupSig = gKind + '|' + (gScope === 'apt' ? $('gapt').value.trim() : ''); return endSend(res.msg); }
       $('overlay').style.display = 'none'; const dc = await uiAsk(res.msg, 'نعم، أرسل بلاغاً جديداً');
       if (!dc.ok) { sendingNow = false; $('sendBtn').disabled = false; refreshSendBtn(); return; }
       f.dupOk = 1; $('overlay').style.display = 'flex'; progress('جاري الإرسال…', 5);
-      try { res = await call(); } catch (e) { return endSend('تعذر الإرسال، تأكد من الإنترنت وحاول مرة ثانية'); }
+      try { res = await call(); } catch (e) { return endSend(netMsg()); }
     }
     if (!res || !res.ok) return endSend(res && res.msg ? res.msg : 'تعذر الإرسال');
     if (!GUARD) lsSet('mr_profile', ident ? { lk: ident.lk, pick: ident.pick, name: ident.name, bld: ident.bld, apt: ident.apt, needPhone: ident.needPhone, ph: ident.ph || '', phone2: f.phone || '' } : { manual: true, name: f.name, bld: f.district, apt: f.apt, phone: f.phone });
@@ -1299,9 +1305,14 @@
       const ask = askMedia || (r.status === 'بانتظار ردك' ? `<div class="box ask"><b>❓ الإدارة تسأل:</b><div>${esc(r.question)}</div>
         <textarea id="rp${esc(r.id)}" placeholder="اكتب ردك هنا…"></textarea>
         <button class="submit" onclick="sendReply('${esc(r.id)}','${esc(r.token)}')">إرسال الرد</button></div>` : '');
-      const visit = r.visit ? `<div class="box live">📅 موعد زيارة الفني: <b>${esc(r.visit)}</b></div>` : '';
+      const visit = r.visit ? `<div class="box live" style="font-size:18px;border:2px solid var(--ok)">📅 موعد زيارة الفني:<br><b style="font-size:22px">${esc(r.visit)}</b></div>` : '';
+      const SHINT = { 'جديد': '📨 وصل طلبك للمكتب وسيُراجَع قريباً', 'قيد المعالجة': '🛠️ المكتب يتابع طلبك مع الفني', 'بانتظار ردك': '✋ نحتاج ردك تحت ليكمل الطلب', 'تمت المعالجة': '✅ أُنجز طلبك' };
+      const shint = SHINT[r.status] && !r.ts ? `<div class="hint">${SHINT[r.status]}</div>` : '';
+      const reopen = r.reopen ? `<div class="box ask"><b>♻️ المشكلة ما انحلّت؟</b><div class="hint">تقدر تعيد فتح الطلب خلال 7 أيام من إنجازه</div>
+        <textarea id="ro${esc(r.id)}" placeholder="وش المشكلة اللي باقية؟ (اختياري)"></textarea>
+        <button class="submit" onclick="reopenMine('${esc(r.id)}','${esc(r.token)}')">♻️ أعد فتح الطلب</button></div>` : '';
       const cancel = !isClosed(r) && r.ts !== 'done' ? `<div style="margin-top:8px"><button type="button" class="chip" onclick="cancelMine('${esc(r.id)}','${esc(r.token)}')">⛔ سحب البلاغ</button></div>` : '';
-      const rate = r.canRate ? `<div class="box ask"><b>⭐ قيّم الفني ${esc(r.techName)}</b>
+      const rate = r.canRate ? `<div class="box ask"><b>⭐ ${r.techName ? 'قيّم الفني ' + esc(r.techName) : 'قيّم الخدمة'}</b>
         <div class="stars" id="st${esc(r.id)}">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star" onclick="pickStar('${esc(r.id)}',${n})">☆</button>`).join('')}</div>
         <textarea id="rn${esc(r.id)}" placeholder="ملاحظة أو شكوى (اختياري)…"></textarea>
         <button class="submit" onclick="sendRate('${esc(r.id)}','${esc(r.token)}')">إرسال التقييم</button></div>`
@@ -1317,7 +1328,7 @@
       const cls = (r.status === 'مرفوض' || r.status === 'ملغي') ? 's-rej' : r.status === 'تمت المعالجة' ? 's-done' : r.status === 'بانتظار ردك' ? 's-ask' : '';
       return `<div class="card req ${cls}"><div class="treq"><div class="ic">${esc(r.icon)}</div><div style="flex:1">
         <div class="t">طلب #${esc(r.id)} — ${esc(r.type)}</div><div class="d">${esc(r.date)}${when}</div>
-        ${steps}${live}${visit}${rej}${ask}${note}${rate}${cancel}${tg}</div></div></div>`;
+        ${steps}${shint}${live}${visit}${rej}${ask}${note}${rate}${reopen}${cancel}${tg}</div></div></div>`;
     }).join('');
     Object.keys(STARS).forEach(id => { if ($('st' + id)) pickStar(id, STARS[id]); });
   }
@@ -1379,6 +1390,15 @@
     });
   }
   const uiNote = msg => uiAsk(msg, 'حسناً', null, true);
+  async function reopenMine(id, token) {
+    const t = $('ro' + id), note = t ? t.value.trim() : '';
+    const _a = await uiAsk('نعيد فتح الطلب ونبلّغ المكتب إن المشكلة ما انحلّت؟', 'نعم، أعد فتحه');
+    if (!_a.ok) return;
+    try { const r = await run('tenantReopen', id, token, note); if (!r || !r.ok) { await uiNote(r && r.msg ? r.msg : 'تعذّر'); return; } }
+    catch (e) { await uiNote(navigator.onLine === false ? '📶 ما فيه إنترنت — حاول لما يرجع' : 'صار خطأ، حاول مرة ثانية'); return; }
+    await uiNote('♻️ أُعيد فتح طلبك وبلّغنا المكتب');
+    TRACK_TAB = 'open'; showTrack();
+  }
   async function cancelMine(id, token) {
     const _a = await uiAsk('هل تريد سحب هذا البلاغ؟ سيُلغى ولا يُرسل أحد لمعالجته.', 'نعم، اسحبه', ['تغيّر الوضع', 'أرسلته بالخطأ', 'انحلّت المشكلة']);
     if (!_a.ok) return;
@@ -1393,7 +1413,7 @@
     const n = STARS[id]; if (!n) { await uiNote('اختر عدد النجوم أولاً'); return; }
     const note = ($('rn' + id).value || '').trim();
     try { const r = await run('rateTech', id, token, n, note); if (!r || !r.ok) { await uiNote(r && r.msg ? r.msg : 'تعذر الإرسال'); return; } }
-    catch (e) { await uiNote('تعذر الإرسال، حاول مرة ثانية'); return; }
+    catch (e) { await uiNote(netMsg()); return; }
     delete STARS[id]; await uiNote('شكراً لتقييمك 🌟'); showTrack();
   }
   async function sendReply(id, token) {
@@ -1401,7 +1421,7 @@
     if (text.length < 2) { ta.focus(); return; }
     ta.disabled = true;
     try { const r = await run('replyInfo', id, token, text); if (!r || !r.ok) { await uiNote(r && r.msg ? r.msg : 'تعذر الإرسال'); ta.disabled = false; return; } }
-    catch (e) { await uiNote('تعذر الإرسال، حاول مرة ثانية'); ta.disabled = false; return; }
+    catch (e) { await uiNote(netMsg()); ta.disabled = false; return; }
     showTrack();
   }
 </script>
