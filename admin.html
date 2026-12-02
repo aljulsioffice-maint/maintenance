@@ -122,7 +122,9 @@
   .fchip.red b { background: var(--bad-soft); color: var(--bad); }
   .wrap { display: grid; grid-template-columns: minmax(340px, 470px) 1fr; gap: 16px; align-items: start; }
   @media (max-width: 1000px) { .wrap { grid-template-columns: 1fr; } #detail { display: none; } body.showd #list, body.showd .sumline, body.showd .chipsbar { display: none; } body.showd #detail { display: block; } }
-  .tools { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tools { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tools input#q { flex: 1 1 220px; }
+  .tools .xf select { flex: 1 1 140px; min-width: 0; padding: 6px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; }
   .tools input { flex: 1; min-width: 0; border: 1.5px solid var(--bd); background: var(--card); color: var(--tx); border-radius: 14px; padding: 11px 14px; font: inherit; outline: none; box-shadow: var(--shadow); }
   .tools input:focus { border-color: var(--pri); }
   .item { position: relative; background: var(--card); border: 1.5px solid var(--bd); border-radius: 16px; padding: 12px 14px 12px 12px; margin-bottom: 10px; cursor: pointer; display: grid; grid-template-columns: 46px 1fr auto; gap: 2px 12px; align-items: center; box-shadow: var(--shadow); transition: transform .12s, border-color .15s; }
@@ -259,7 +261,7 @@
       <div class="chipsbar" id="stats"></div>
       <div class="wrap">
         <div id="list">
-          <div class="tools"><input id="q" placeholder="🔎 ابحث: رقم الطلب، اسم، عمارة، شقة، فني…" oninput="draw()"><button class="btn" onclick="deepFind()" style="margin-inline-start:8px">🔎 بحث شامل</button><button class="btn" onclick="reqCsv()" style="margin-inline-start:8px" title="تنزيل القائمة المعروضة كملف إكسل">⬇️ CSV</button><button class="btn pri" id="newReqBtn" onclick="newReq()" style="margin-inline-start:8px">➕ طلب جديد</button><button class="btn pri hidden" id="newTaskBtn" onclick="newTask()" style="margin-inline-start:8px">🗓️ مهمة اليوم</button></div>
+          <div class="tools"><input id="q" placeholder="🔎 ابحث: رقم الطلب، اسم، عمارة، شقة، فني…" oninput="draw()"><button class="btn" onclick="deepFind()" style="margin-inline-start:8px">🔎 بحث شامل</button><button class="btn" onclick="reqCsv()" style="margin-inline-start:8px" title="تنزيل القائمة المعروضة كملف إكسل">⬇️ CSV</button><span class="xf" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;width:100%"><select id="fBld" onchange="draw()"></select><select id="fTech" onchange="draw()"></select><select id="fType" onchange="draw()"></select></span><button class="btn pri" id="newReqBtn" onclick="newReq()" style="margin-inline-start:8px">➕ طلب جديد</button><button class="btn pri hidden" id="newTaskBtn" onclick="newTask()" style="margin-inline-start:8px">🗓️ مهمة اليوم</button></div>
           <div id="items"></div>
         </div>
         <div id="detail" class="panel"><div class="empty">👈 اختر طلباً من القائمة لعرض تفاصيله</div></div>
@@ -514,6 +516,13 @@
     }).join('');
     const q = $('q').value.trim().toLowerCase(), f = FILTERS.find(x => x[0] === FILTER)[2];
     let list = DATA.reqs.filter(f);
+    // فلاتر إضافية: عمارة / فني / نوع (تُعبّأ خياراتها من البيانات الحالية وتحافظ على الاختيار)
+    const fillSel = (id, key, lbl) => { const s = $(id); if (!s) return ''; const cur = s.value; const vals = [...new Set(DATA.reqs.map(r => r[key]).filter(Boolean))].sort((x, y) => String(x).localeCompare(String(y), 'ar'));
+      s.innerHTML = `<option value="">${lbl}</option>` + (key === 'tech' ? '<option value="__none">— بلا فني —</option>' : '') + vals.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join(''); if (cur === '__none') s.value = '__none'; return s.value; };
+    const fb = fillSel('fBld', 'bld', '🏢 كل العمائر'), ft = fillSel('fTech', 'tech', '👷 كل الفنيين'), fy = fillSel('fType', 'type', '🛠️ كل الأنواع');
+    if (fb) list = list.filter(r => r.bld === fb);
+    if (ft) list = list.filter(r => ft === '__none' ? !r.tech : r.tech === ft);
+    if (fy) list = list.filter(r => r.type === fy);
     if (q) list = list.filter(r => [r.id, r.name, r.bld, r.apt, r.tenant, r.tech, r.type, r.phone, r.desc].join(' ').toLowerCase().includes(q));
     if (FILTER !== 'done' && FILTER !== 'rej' && FILTER !== 'can' && FILTER !== 'all') list = list.slice().sort((a, b) => (b.urg - a.urg) || (Number(a.id) - Number(b.id)));
     if (FILTER === 'done') { $('items').innerHTML = doneCards(q); return; }
