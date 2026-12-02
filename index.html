@@ -1090,7 +1090,7 @@
         if (!(r && r.ok)) {   // رُفض (مثلاً الخادم مشغول): يبقى بالطابور ونعدّ المحاولات بدل ضياعه بصمت
           const cur = lsGet(GQ_KEY, []), me = cur.filter(x => x.ts === it.ts)[0];
           if (me) { me.n = (me.n || 0) + 1; if (me.n >= 8) { lsSet(GQ_KEY, cur.filter(x => x.ts !== it.ts)); lsSet('mr_gq_fail', (lsGet('mr_gq_fail', 0) || 0) + 1); } else lsSet(GQ_KEY, cur); }
-          break;
+          continue;   // بلاغ مرفوض لا يوقف بقية الطابور
         }
         q = lsGet(GQ_KEY, []).filter(x => x.ts !== it.ts); lsSet(GQ_KEY, q);
         if (r && r.ok && r.id) {
@@ -1273,8 +1273,10 @@
     if (!tokens.length) { $('trackList').innerHTML = '<div class="card">لا توجد طلبات محفوظة في هذا الجوال.</div>'; return; }
     if (!quiet) $('trackList').innerHTML = '<div class="card">جاري التحميل…</div>';
     let list = [];
-    try { list = await run('getTracking', tokens); } catch (e) { if (!quiet) $('trackList').innerHTML = '<div class="card">تعذر التحميل، حاول لاحقاً.</div>'; return; }
-    if (!list.length) { $('trackList').innerHTML = '<div class="card">لا توجد طلبات.</div>'; return; }
+    // التحديث الصامت لا يمسح القائمة المعروضة أبداً عند خطأ/نتيجة فارغة؛ وعند الفتح يظهر زر إعادة المحاولة
+    const retryCard = '<div class="card">تعذر التحميل (تأكد من الإنترنت).<br><button type="button" class="btn" onclick="showTrack()" style="margin-top:8px">🔄 إعادة المحاولة</button></div>';
+    try { list = await run('getTracking', tokens); } catch (e) { if (!quiet) $('trackList').innerHTML = retryCard; return; }
+    if (!list.length) { if (!quiet) $('trackList').innerHTML = retryCard; return; }
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const isClosed = r => r.status === 'تمت المعالجة' || r.status === 'مرفوض' || r.status === 'ملغي';
     const single = !!(TRACK && !SHOW_ALL);
@@ -1326,7 +1328,7 @@
       if ([...document.querySelectorAll('#trackList textarea')].some(t => t.value.trim() || document.activeElement === t)) return;
       showTrack(true);
     } catch (e) {}
-  }, 20000);
+  }, 45000);
   // الإدارة طلبت صورة/فيديو: يرفعها المستأجر من «طلباتي»
   async function sendMore(id, token) {
     const files = [...$('mf' + id).files], st = $('ms' + id);
