@@ -1359,10 +1359,16 @@
     jobs.push((async () => {
       if (!vid) return;
       try {
-        if (vid.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error('big');
-        const s = await run('startVideo', id, token, vid.size, vid.type);
+        // F4: نفس ضغط النموذج الرئيسي؛ مقطع ناقص أو غير أصغر ⇒ نرفع الأصل
+        let v0 = vid;
+        if (vid.size > CMP_MIN_MB * 1048576 && canCompress()) try {
+          const dur = await videoDuration(vid), c = await compressVideo(vid, p => { st.textContent = '⏳ 🎬 ' + p + '%'; }), cd = await videoDuration(c);
+          if (c && c.size > 1000 && c.size < vid.size * 0.85 && (!isFinite(dur) || dur <= 0 || !isFinite(cd) || cd >= dur * 0.9)) v0 = c;
+        } catch (e) { /* الأصل */ }
+        if (v0.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error('big');
+        const s = await run('startVideo', id, token, v0.size, v0.type);
         if (!s.ok) throw new Error(s.msg);
-        for (let off = 0; off < vid.size; off += CHUNK) await run('uploadVideoChunk', s.key, off, await blobToB64(vid.slice(off, off + CHUNK)));
+        for (let off = 0; off < v0.size; off += CHUNK) await run('uploadVideoChunk', s.key, off, await blobToB64(v0.slice(off, off + CHUNK)));
         await run('finishVideo', id, token, s.key);
       } catch (e) { failed++; }
       n++; upd();
