@@ -47,6 +47,8 @@
   .side .bt small { display: block; font-weight: 500; opacity: .75; font-size: 12px; margin-top: 3px; }
   .ofc { font-size: 12.5px; color: var(--mut); font-weight: 700; display: block; margin-bottom: 2px; }
   @media (min-width: 901px) { .ofc { display: none; } }
+  .mbar { display: none; }
+  @media (max-width: 1000px) { body.showd .mbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card, #fff); border-top: 1px solid var(--bd, #ddd); z-index: 50; } body.showd .mbar .btn { flex: 1; } body.showd #detail { padding-bottom: 80px; } }
   .nav { display: flex; flex-direction: column; gap: 4px; }
   .tab { display: flex; align-items: center; gap: 11px; border: 0; background: transparent; color: rgba(255,255,255,.78); padding: 12px 14px; border-radius: 12px; font-weight: 700; text-align: start; width: 100%; }
   .tab .ico { font-size: 19px; width: 24px; text-align: center; }
@@ -526,11 +528,11 @@
     if (q) list = list.filter(r => [r.id, r.name, r.bld, r.apt, r.tenant, r.tech, r.type, r.phone, r.desc].join(' ').toLowerCase().includes(q));
     if (FILTER !== 'done' && FILTER !== 'rej' && FILTER !== 'can' && FILTER !== 'all') list = list.slice().sort((a, b) => (b.urg - a.urg) || (Number(a.id) - Number(b.id)));
     if (FILTER === 'done') { $('items').innerHTML = doneCards(q); return; }
-    VISIBLE = list.map(r => r.id); const canDel = can('delete_request');
-    const selbar = SELS.size ? `<div class="selbar"><b>تم تحديد ${SELS.size}</b><button class="btn bad" onclick="delSel()">🗑️ حذف المحدد</button><button class="btn" onclick="selAll()">تحديد الكل</button><button class="btn" onclick="clearSel()">إلغاء</button></div>` : '';
+    VISIBLE = list.map(r => r.id); const canDel = can('delete_request'), canSel = canDel || can('update_status') || can('assign_tech');
+    const selbar = SELS.size ? `<div class="selbar"><b>تم تحديد ${SELS.size}</b>${can('update_status') ? '<button class="btn ok" onclick="bulkClose()">✅ أغلق المحدد</button>' : ''}${can('assign_tech') ? '<button class="btn" onclick="bulkAssign()">👷 عيّن المحدد</button>' : ''}${canDel ? '<button class="btn bad" onclick="delSel()">🗑️ حذف المحدد</button>' : ''}<button class="btn" onclick="selAll()">تحديد الكل</button><button class="btn" onclick="clearSel()">إلغاء</button></div>` : '';
     $('items').innerHTML = selbar + (list.length ? list.map(r => `
       <div class="item ${scls(r.st)} ${SEL === r.id ? 'sel' : ''} ${SELS.has(r.id) ? 'chk' : ''}" onclick="openReq('${esc(r.id)}')">
-        ${canDel ? `<input type="checkbox" class="ck" ${SELS.has(r.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${esc(r.id)}')" title="تحديد"><button class="xdel" title="حذف هذا الطلب" onclick="event.stopPropagation();delOne('${esc(r.id)}')">🗑️</button>` : ''}
+        ${canSel ? `<input type="checkbox" class="ck" ${SELS.has(r.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${esc(r.id)}')" title="تحديد">` : ''}${canDel ? `<button class="xdel" title="حذف هذا الطلب" onclick="event.stopPropagation();delOne('${esc(r.id)}')">🗑️</button>` : ''}
         <div class="av">${esc(r.icon)}</div>
         <div class="t">#${esc(r.id)} · ${esc(place(r))} ${r.urg ? '<span class="urg">🔴</span>' : ''}</div>
         <div class="s">${esc(r.type)} · ${esc(r.tenant || r.name)}</div>
@@ -585,6 +587,15 @@
   function clearSel() { SELS.clear(); draw(); }
   function selAll() { VISIBLE.forEach(i => SELS.add(i)); draw(); }
   function delOne(id) { SELS = new Set([id]); delSel(); }
+  function bulkClose() {
+    const ids = Array.from(SELS); if (!ids.length) return;
+    confirmBox('✅ إغلاق ' + ids.length + ' طلب', '#' + ids.join(' #'), async () => { let ok = 0; for (const id of ids) { if (await call('close', id, '', '')) ok++; } SELS.clear(); toast('✅ أُغلق ' + ok + ' من ' + ids.length); await load(false); }, 'إغلاق');
+  }
+  function bulkAssign() {
+    const ids = Array.from(SELS); if (!ids.length) return;
+    openForm('👷 تعيين ' + ids.length + ' طلب لفني', [{ label: 'الفني', type: 'select', v: '', opts: [['', '— اختر —']].concat((DATA.techs || []).map(t => [String(t.row), t.name])) }],
+      async ([t]) => { if (!t) { toast('اختر الفني'); return false; } let ok = 0; for (const id of ids) { if (await call('assign', id, t, '')) ok++; } SELS.clear(); toast('👷 عُيّن ' + ok + ' من ' + ids.length); await load(false); }, 'تعيين');
+  }
   function delSel() {
     const ids = Array.from(SELS); if (!ids.length) return;
     confirmBox('🗑️ حذف ' + ids.length + (ids.length === 1 ? ' طلب' : ' طلبات'), 'سيُحذف نهائياً من الجدول ومن تليجرام ولا يمكن التراجع: #' + ids.join(' #') + '\n(لإنهاء طلب فقط استخدم «إغلاق» أو «رفض».)', async () => {
@@ -700,6 +711,7 @@
         ${can('assign_tech') ? `<div class="row">
           <select id="techSel" style="flex:1;min-width:150px">${techOpts}</select>
           <button class="btn pri" onclick="assign()">👷 ${r.tech ? 'تغيير الفني' : 'تعيين'}</button>
+          ${r.tech && r.st !== 'أنجزه الفني' && can('withdraw_tech') ? '<button class="btn bad" onclick="act(\'unassign\')">🚫 سحب من الفني</button>' : ''}
         </div>` : ''}
         <div class="row">
           ${r.st === 'جديد' && can('update_status') ? '<button class="btn" onclick="act(\'wip\')">⏳ قيد المعالجة</button>' : ''}
@@ -717,8 +729,10 @@
           ${DATA.superAdmin && DATA.groupReady ? `<button class="btn" onclick="act('publishgroup')">📢 نشر للمجموعة</button>` : ''}
         </div>`}
       ${DATA.superAdmin ? (() => { const t = workTag(r); return `<h3>🗓️ فترة العمل</h3><div class="row"><span class="hint" style="align-self:center">${t ? 'اليوم: <b>' + esc(t.day) + '</b> (' + esc(t.d) + ') · ' + (t.sh === 'm' ? '☀️ صباحاً' : t.sh === 'a' ? '🌙 مساءً' : '⚪ بدون فترة') + (t.set ? ' — محددة' : ' — تلقائية من وقت الإنجاز') : (r.shift === 'n' ? '⚪ بدون فترة' : r.shift ? (r.shift === 'm' ? '☀️ صباحاً' : '🌙 مساءً') + ' — محددة' : 'لم تُحدد')}</span><button class="btn ${r.shift === 'm' ? 'on' : ''}" onclick="act('setshift','m')">☀️ صباحاً</button><button class="btn ${r.shift === 'a' ? 'on' : ''}" onclick="act('setshift','a')">🌙 مساءً</button><button class="btn ${r.shift === 'n' ? 'on' : ''}" onclick="act('setshift','n')">⚪ بدون فترة</button>${r.shift ? '<button class="btn" onclick="act(\'setshift\',\'\')">↺ تلقائي</button>' : ''}</div>`; })() : ''}
+      ${DATA.superAdmin && (r.st === 'تمت المعالجة' || r.st === 'أنجزه الفني') ? `<div class="row"><button class="btn" onclick="doneDayForm()">🗓️ تغيير يوم الإنجاز</button></div>` : ''}
       ${can('edit_request') || can('delete_request') ? `<h3>تعديل</h3>
       <div class="row">${can('edit_request') ? '<button class="btn" onclick="editReq()">✏️ تعديل البيانات</button>' : ''}${can('delete_request') ? '<button class="btn bad" onclick="delReq()">🗑️ حذف الطلب</button>' : ''}</div>` : ''}
+      <div class="mbar"><button class="btn" onclick="closeDetail()">↩️ رجوع</button>${!done && can('assign_tech') ? '<button class="btn" onclick="$(\'techSel\').scrollIntoView({behavior:\'smooth\',block:\'center\'});$(\'techSel\').focus()">👷 فني</button>' : ''}${!done && can('update_status') ? '<button class="btn ok" onclick="ask2(\'close\',\'✅ إغلاق\',\'ملاحظة الإغلاق (اختياري)\',true)">✅ إغلاق</button>' : ''}</div>
       <h3>🕓 السجل</h3>
       <div class="log">${DETAIL.logs.map(l => `<div><b>${esc(l.e)}</b> ${l.d ? '— ' + esc(l.d) : ''}<small>${esc(l.t)} · ${esc(l.by)}</small></div>`).reverse().join('') || '—'}</div>
       </div>`;
@@ -763,7 +777,11 @@
   }
   async function act(op, arg) {
     const r = await call(op, SEL, arg);
-    if (r) { await load(false); await openReq(SEL, true); }
+    if (r) { await openReq(SEL, true); load(false); }   // التفاصيل أولاً، والقائمة تتحدث بالخلفية (أسرع)
+  }
+  function doneDayForm() {
+    openForm('🗓️ يوم الإنجاز للطلب #' + SEL, [{ label: 'اليوم (سنة-شهر-يوم)', type: 'tel', v: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), ph: '2026-12-01' }],
+      async ([d]) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { toast('اكتب التاريخ بالشكل 2026-12-01'); return false; } return act('doneday', d); }, 'حفظ');
   }
   function assign() { const v = $('techSel').value; if (!v) { toast('اختر الفني أولاً'); return; } act('assign', v); }
   function closeAsk(title) {
