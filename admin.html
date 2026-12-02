@@ -259,7 +259,7 @@
       <div class="chipsbar" id="stats"></div>
       <div class="wrap">
         <div id="list">
-          <div class="tools"><input id="q" placeholder="🔎 ابحث: رقم الطلب، اسم، عمارة، شقة، فني…" oninput="draw()"><button class="btn" onclick="deepFind()" style="margin-inline-start:8px">🔎 بحث شامل</button><button class="btn pri" id="newReqBtn" onclick="newReq()" style="margin-inline-start:8px">➕ طلب جديد</button><button class="btn pri hidden" id="newTaskBtn" onclick="newTask()" style="margin-inline-start:8px">🗓️ مهمة اليوم</button></div>
+          <div class="tools"><input id="q" placeholder="🔎 ابحث: رقم الطلب، اسم، عمارة، شقة، فني…" oninput="draw()"><button class="btn" onclick="deepFind()" style="margin-inline-start:8px">🔎 بحث شامل</button><button class="btn" onclick="reqCsv()" style="margin-inline-start:8px" title="تنزيل القائمة المعروضة كملف إكسل">⬇️ CSV</button><button class="btn pri" id="newReqBtn" onclick="newReq()" style="margin-inline-start:8px">➕ طلب جديد</button><button class="btn pri hidden" id="newTaskBtn" onclick="newTask()" style="margin-inline-start:8px">🗓️ مهمة اليوم</button></div>
           <div id="items"></div>
         </div>
         <div id="detail" class="panel"><div class="empty">👈 اختر طلباً من القائمة لعرض تفاصيله</div></div>
@@ -405,6 +405,16 @@
     const rows = [['الفني', 'أنجز', 'مكيفات', 'أيام العمل', 'أيام صباح', 'أيام عصر', 'الاثنان', 'صباح فقط', 'عصر فقط', 'متوسط ساعات']].concat(PD.techs.map(x => [x.name, x.done, x.ac || 0, x.days, x.m, x.a, x.both, x.mOnly, x.aOnly, x.avgH]));
     const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'اداء-الفنيين-' + PD.from + '.csv'; a.click();
+  }
+  // تصدير قائمة الطلبات المعروضة (بعد الفلتر والبحث) لملف يفتح بالإكسل
+  function reqCsv() {
+    const ids = new Set(VISIBLE || []), list = (DATA && DATA.reqs || []).filter(r => ids.has(r.id));
+    if (!list.length) { alert('لا توجد طلبات معروضة للتصدير'); return; }
+    const q = x => '"' + String(x == null ? '' : x).replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+    const cols = [['id', 'رقم الطلب'], ['ts', 'التاريخ'], ['st', 'الحالة'], ['type', 'النوع'], ['bld', 'العمارة'], ['apt', 'الشقة'], ['tenant', 'المستأجر'], ['name', 'الاسم المكتوب'], ['phone', 'الجوال'], ['tech', 'الفني'], ['desc', 'الوصف']];
+    const rows = [cols.map(c => c[1])].concat(list.map(r => cols.map(c => r[c[0]])));
+    const blob = new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'الطلبات-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
   }
   // ---------- تقييمات الفنيين ----------
   async function loadRatings() {
