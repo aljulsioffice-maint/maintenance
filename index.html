@@ -790,7 +790,9 @@
 
   // ---------- ضغط الفيديو قبل الرفع (يرفع أسرع بكثير): إعادة ترميز بجودة أقل عبر المتصفح ----------
   const CMP_MIN_MB = 8;
-  function canCompress() { try { return !!(window.MediaRecorder && HTMLVideoElement.prototype.captureStream && MediaRecorder.isTypeSupported('video/mp4')); } catch (e) { return false; } }
+  // موقوف (2026-12-09): ناتج MediaRecorder mp4 بلا مدة/توقيت قياسي ⇒ تطبيق تليجرام بالجوال يقفل بعد ثانيتين-3 عند مشاهدته. نرفع الأصل كما صوّره الجوال.
+  const CMP_ENABLED = false;
+  function canCompress() { if (!CMP_ENABLED) return false; try { return !!(window.MediaRecorder && HTMLVideoElement.prototype.captureStream && MediaRecorder.isTypeSupported('video/mp4')); } catch (e) { return false; } }
   async function compressVideo(file, onProg) {
     const url = URL.createObjectURL(file), v = document.createElement('video');
     try {
