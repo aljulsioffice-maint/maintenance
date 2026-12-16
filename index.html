@@ -1040,7 +1040,22 @@
   // ---------- الإرسال ----------
   let _errT = null;
   // لا إنترنت ≠ خطأ: رسالة مختلفة لكل حالة
-  function netMsg() { return navigator.onLine === false ? '📶 ما فيه إنترنت — طلبك محفوظ، أرسله لما يرجع النت' : '⚠️ صار خطأ مؤقت — اضغط إرسال مرة ثانية'; }
+  function netMsg() { resendOnline = true; return navigator.onLine === false ? '📶 ما فيه إنترنت — طلبك ما وصل بعد. لا تقفل الصفحة: نرسله تلقائياً أول ما يرجع النت' : '📶 النت ضعيف — طلبك ما وصل بعد. لا تقفل الصفحة واضغط إرسال مرة ثانية'; }
+  // بعد فشل الشبكة: أول ما يرجع النت نعيد الإرسال تلقائياً (الخادم يمنع التكرار بنفس مفتاح الطلب)
+  let resendOnline = false;
+  window.addEventListener('online', () => { if (resendOnline && !sendingNow) { resendOnline = false; setTimeout(() => { try { if (!sendingNow && !$('sendBtn').disabled) $('sendBtn').click(); } catch (e) {} }, 1500); } });
+  // الإرسال مع نت ضعيف: 5 محاولات متباعدة قبل ما نقول فشل (لا تكرار: نفس reqKey)
+  async function sendRetry(call) {
+    let last;
+    for (let i = 0; i < 5; i++) {
+      try { return await call(); } catch (e) {
+        last = e; DG.retries++;
+        if (/[؀-ۿ]/.test(String((e && e.message) || ''))) throw e;   // رد من الخادم (عربي) لا يُعاد
+        if (i < 4) { progress('📶 النت ضعيف — نحاول مرة ثانية (' + (i + 2) + '/5)…', 5); await new Promise(r => setTimeout(r, [1500, 3000, 5000, 8000][i])); }
+      }
+    }
+    throw last || new Error('net');
+  }
   function showErr(m, ns) { const e = $('err'); e.textContent = m; e.style.display = m ? 'block' : 'none'; clearTimeout(_errT); if (m && !GUARD && !ns) window.scrollTo({ top: 0, behavior: 'smooth' }); if (m && GUARD) { try { navigator.vibrate && navigator.vibrate(120); } catch (x) {} e.classList.add('gbig'); } }   // الحارس: الخطأ كبير ويبقى ظاهراً حتى يصحّحه   // الحارس: الخطأ يظهر فوق زر الإرسال (حيث ينظر) بدل أعلى الصفحة
   // خطأ على حقل بعينه: يلوّنه ويمرّر إليه
   function bad(field, msg) {
@@ -1189,7 +1204,7 @@
 
     sendingNow = true; $('sendBtn').disabled = true; $('overlay').style.display = 'flex'; progress('جاري الإرسال…', 5);
     let res;
-    try { res = await call(); }
+    try { res = await sendRetry(call); resendOnline = false; }
     catch (e) {
       if (GUARD && gQItem) { gqAdd(gQItem); res = { ok: true, id: 0, token: '', queued: true }; }   // انقطاع شبكة: يُحفظ بالجوال ويُرسل تلقائياً
       else return endSend(netMsg());
@@ -1199,7 +1214,7 @@
       $('overlay').style.display = 'none'; const dc = await uiAsk(res.msg, 'نعم، أرسل بلاغاً جديداً');
       if (!dc.ok) { sendingNow = false; $('sendBtn').disabled = false; refreshSendBtn(); return; }
       f.dupOk = 1; $('overlay').style.display = 'flex'; progress('جاري الإرسال…', 5);
-      try { res = await call(); } catch (e) { return endSend(netMsg()); }
+      try { res = await sendRetry(call); } catch (e) { return endSend(netMsg()); }
     }
     if (!res || !res.ok) return endSend(res && res.msg ? res.msg : 'تعذر الإرسال');
     if (!GUARD) lsSet('mr_profile', ident ? { lk: ident.lk, pick: ident.pick, name: ident.name, bld: ident.bld, apt: ident.apt, needPhone: ident.needPhone, ph: ident.ph || '', phone2: f.phone || '' } : { manual: true, name: f.name, bld: f.district, apt: f.apt, phone: f.phone });
